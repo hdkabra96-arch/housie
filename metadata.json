@@ -1,0 +1,6 @@
+{
+  "name": "Housie Party",
+  "description": "Your ultimate classic game night companion! Call numbers, verify winner claims instantly, configure custom prizes, and play with dynamic voice announcements.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
