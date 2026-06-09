@@ -92,6 +92,8 @@ class TambolaViewModel(application: Application) : AndroidViewModel(application)
   val selectedVerifyPrize = mutableStateOf<GamePrize?>(null)
   val keyEntryInput = mutableStateOf("")
   val enteredClaimNumbers = mutableStateOf<List<Int>>(emptyList())
+  val winnerNameInput = mutableStateOf("")
+  val showScanningCameraDialog = mutableStateOf(false)
   
   // Custom dialog modals
   val showAddPrizeDialog = mutableStateOf(false)
@@ -310,7 +312,7 @@ class TambolaViewModel(application: Application) : AndroidViewModel(application)
     _miniBoardExpanded.value = !_miniBoardExpanded.value
   }
 
-  private fun playBeep(frequencyHz: Int, durationMs: Int) {
+  fun playBeep(frequencyHz: Int, durationMs: Int) {
     if (_soundEffectsEnabled.value) {
       viewModelScope.launch {
         try {
@@ -455,6 +457,7 @@ class TambolaViewModel(application: Application) : AndroidViewModel(application)
   fun confirmWinner() {
     val selectedPrizeObj = selectedVerifyPrize.value ?: prizes.value.firstOrNull() ?: GamePrize(name = "Top Line", amountCoins = 100)
     val sessionCalledCsv = _calledNumbers.value.joinToString(",")
+    val finalWinner = winnerNameInput.value.ifBlank { "Host" }
 
     viewModelScope.launch {
       // Save session to past history
@@ -463,7 +466,8 @@ class TambolaViewModel(application: Application) : AndroidViewModel(application)
           timestamp = System.currentTimeMillis(),
           calledNumbersCsv = sessionCalledCsv,
           mainWinnerPrizeName = selectedPrizeObj.name,
-          potCoinsClaimed = selectedPrizeObj.amountCoins
+          potCoinsClaimed = selectedPrizeObj.amountCoins,
+          winnerName = finalWinner
         )
       )
 
@@ -487,6 +491,7 @@ class TambolaViewModel(application: Application) : AndroidViewModel(application)
       verifyFeedbackMessage.value = ""
       enteredClaimNumbers.value = emptyList()
       keyEntryInput.value = ""
+      winnerNameInput.value = ""
 
       // Route to history screen
       _currentTab.value = "History"
@@ -499,6 +504,7 @@ class TambolaViewModel(application: Application) : AndroidViewModel(application)
     verifyFeedbackMessage.value = ""
     enteredClaimNumbers.value = emptyList()
     keyEntryInput.value = ""
+    winnerNameInput.value = ""
   }
 
   fun exitGame() {
@@ -514,6 +520,54 @@ class TambolaViewModel(application: Application) : AndroidViewModel(application)
     }
   }
 
+  // Generate dynamic user tickets for the simulation scanner based on current called numbers.
+  fun getSimulatedTicketsForScan(): List<SimulatedTicket> {
+    val currentDrawn = _calledNumbers.value
+    val allNumbers = (1..90).toList()
+    val uncalled = allNumbers.filter { it !in currentDrawn }
+
+    // Ticket 1: 5 drawn numbers (Early 5 valid claim)
+    val winNumbers = mutableListOf<Int>()
+    if (currentDrawn.size >= 5) {
+      winNumbers.addAll(currentDrawn.shuffled().take(5))
+    } else {
+      winNumbers.addAll(currentDrawn)
+      val needed = 5 - currentDrawn.size
+      if (uncalled.isNotEmpty()) {
+        winNumbers.addAll(uncalled.shuffled().take(needed))
+      }
+    }
+    winNumbers.sort()
+
+    // Ticket 2: 3 drawn numbers, 2 uncalled numbers (Partial claim - fails validation)
+    val partialNumbers = mutableListOf<Int>()
+    if (currentDrawn.size >= 3) {
+      partialNumbers.addAll(currentDrawn.shuffled().take(3))
+    } else {
+      partialNumbers.addAll(currentDrawn)
+    }
+    val partialNeeded = 5 - partialNumbers.size
+    if (partialNeeded > 0 && uncalled.isNotEmpty()) {
+      partialNumbers.addAll(uncalled.shuffled().take(partialNeeded))
+    }
+    partialNumbers.sort()
+
+    // Ticket 3: 5 completely uncalled numbers (Bogus claim)
+    val bogusNumbers = mutableListOf<Int>()
+    if (uncalled.size >= 5) {
+      bogusNumbers.addAll(uncalled.shuffled().take(5))
+    } else {
+      bogusNumbers.addAll(listOf(14, 25, 39, 66, 85))
+    }
+    bogusNumbers.sort()
+
+    return listOf(
+      SimulatedTicket(playerName = "Rahul (Perfect Winning Ticket)", numbers = winNumbers, status = "Matches called numbers!"),
+      SimulatedTicket(playerName = "Priya (Invalid Ticket - 2 uncalled)", numbers = partialNumbers, status = "Contains 3 called, 2 uncalled"),
+      SimulatedTicket(playerName = "Amit (COMPLETELY BOGUS)", numbers = bogusNumbers, status = "All 5 numbers are uncalled")
+    )
+  }
+
   override fun onCleared() {
     super.onCleared()
     stopAutoPlay()
@@ -523,3 +577,9 @@ class TambolaViewModel(application: Application) : AndroidViewModel(application)
     }
   }
 }
+
+data class SimulatedTicket(
+  val playerName: String,
+  val numbers: List<Int>,
+  val status: String
+)

@@ -17,7 +17,8 @@ data class GameSession(
   val timestamp: Long,
   val calledNumbersCsv: String,
   val mainWinnerPrizeName: String,
-  val potCoinsClaimed: Int
+  val potCoinsClaimed: Int,
+  val winnerName: String = "Host"
 )
 
 @Entity(tableName = "active_game_state")

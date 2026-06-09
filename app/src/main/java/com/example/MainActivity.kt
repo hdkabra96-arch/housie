@@ -472,7 +472,6 @@ fun DashboardScreen(model: TambolaViewModel) {
       Spacer(modifier = Modifier.height(28.dp))
 
       // STATS RANKING CONTAINER
-      val userCoins by model.userCoins.collectAsStateWithLifecycle()
       val userRank by model.userRank.collectAsStateWithLifecycle()
 
       Card(
@@ -522,13 +521,6 @@ fun DashboardScreen(model: TambolaViewModel) {
           }
 
           Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-              text = "$userCoins Coins",
-              style = Typography.titleMedium,
-              fontWeight = FontWeight.Black,
-              color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.width(4.dp))
             Icon(
               imageVector = Icons.Default.KeyboardArrowRight,
               contentDescription = "Go to Profile Settings",
@@ -537,7 +529,7 @@ fun DashboardScreen(model: TambolaViewModel) {
           }
         }
       }
-      
+
       Spacer(modifier = Modifier.height(16.dp))
     }
   }
@@ -606,7 +598,6 @@ fun GameArenaScreen(model: TambolaViewModel) {
   val currentNumber by model.currentNumber.collectAsStateWithLifecycle()
   val autoPlayActive by model.autoPlayActive.collectAsStateWithLifecycle()
   val miniBoardExpanded by model.miniBoardExpanded.collectAsStateWithLifecycle()
-  val potCoins by model.potCoins.collectAsStateWithLifecycle()
 
   // Dynamic animated progress countdown metrics
   val progressFraction = if (calledNumbers.isEmpty()) 0f else (calledNumbers.size / 90f)
@@ -1172,6 +1163,11 @@ fun VerifyClaimScreen(model: TambolaViewModel) {
   val feedbackMsg by model.verifyFeedbackMessage
   val unrecognized by model.verifyUnrecognizedNumbers
 
+  val showScannerDialog by model.showScanningCameraDialog
+  if (showScannerDialog) {
+    TicketScannerSimulationDialog(model = model)
+  }
+
   LaunchedEffect(Unit) {
     if (model.selectedVerifyPrize.value == null && prizes.isNotEmpty()) {
       model.selectedVerifyPrize.value = prizes.firstOrNull()
@@ -1256,7 +1252,7 @@ fun VerifyClaimScreen(model: TambolaViewModel) {
                     contentAlignment = Alignment.Center
                   ) {
                     Text(
-                      text = "${prize.name} (${prize.amountCoins})",
+                      text = prize.name,
                       style = Typography.labelLarge,
                       color = if (isSelected) MaterialTheme.colorScheme.onPrimary
                       else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1274,6 +1270,54 @@ fun VerifyClaimScreen(model: TambolaViewModel) {
                 }
               }
             }
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(16.dp))
+
+      // Ticket Scanner Launcher Option Row
+      Card(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(14.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "2. Scan User Ticket Grid",
+              style = Typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+              text = "Simulate camera scanner OCR to instantly read & load user ticket values.",
+              style = Typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+            )
+          }
+          Spacer(modifier = Modifier.width(12.dp))
+          Button(
+            onClick = { model.showScanningCameraDialog.value = true },
+            colors = ButtonDefaults.buttonColors(
+              containerColor = MaterialTheme.colorScheme.primary,
+              contentColor = MaterialTheme.colorScheme.onPrimary
+            ),
+            shape = RoundedCornerShape(12.dp)
+          ) {
+            Icon(
+              imageVector = Icons.Default.Search,
+              contentDescription = "Scan icon",
+              modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("OCR Scan", fontWeight = FontWeight.Bold)
           }
         }
       }
@@ -1510,6 +1554,34 @@ fun VerifyClaimScreen(model: TambolaViewModel) {
               color = if (valid) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onErrorContainer
             )
 
+            if (valid) {
+              Spacer(modifier = Modifier.height(14.dp))
+              var tempWinnerName by remember { mutableStateOf(model.winnerNameInput.value) }
+              OutlinedTextField(
+                value = tempWinnerName,
+                onValueChange = {
+                  tempWinnerName = it
+                  model.winnerNameInput.value = it
+                },
+                label = { Text("Winner Player Name", color = MaterialTheme.colorScheme.primary) },
+                placeholder = { Text("Enter user's name (e.g. Rahul)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                  focusedBorderColor = MaterialTheme.colorScheme.primary,
+                  unfocusedBorderColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.4f)
+                ),
+                leadingIcon = {
+                  Icon(
+                    imageVector = Icons.Default.Face,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                  )
+                }
+              )
+            }
+
             // Alert for uncalled numbers on player's ticket!
             if (unrecognized.isNotEmpty()) {
               Spacer(modifier = Modifier.height(12.dp))
@@ -1596,95 +1668,6 @@ fun HistoryLogScreen(model: TambolaViewModel) {
         .fillMaxWidth()
         .padding(16.dp)
     ) {
-      Text(
-        text = "Coin Earnings Track",
-        style = Typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(bottom = 8.dp)
-      )
-
-      // Canvas dynamic custom line analytics chart following constraints!
-      Card(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(180.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-      ) {
-        Box(
-          modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-        ) {
-          if (sessions.isEmpty()) {
-            Text(
-              text = "No sessions recorded yet.",
-              style = Typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-              modifier = Modifier.align(Alignment.Center)
-            )
-          } else {
-            val primaryColor = MaterialTheme.colorScheme.primary
-            val outlineColor = MaterialTheme.colorScheme.outlineVariant
-
-            Canvas(modifier = Modifier.fillMaxSize()) {
-              // Draw background grid lines back
-              val steps = 4
-              val itemHeight = size.height / steps
-              for (i in 0..steps) {
-                val y = i * itemHeight
-                drawLine(
-                  color = outlineColor.copy(alpha = 0.3f),
-                  start = Offset(0f, y),
-                  end = Offset(size.width, y),
-                  strokeWidth = 1.dp.toPx()
-                )
-              }
-
-              // Draw path analytics points
-              val dataPoints = sessions.take(6).reversed().map { it.potCoinsClaimed.toFloat() }
-              if (dataPoints.isNotEmpty()) {
-                val marginX = size.width / (dataPoints.size.coerceAtLeast(2) - 1)
-                val maxVal = (dataPoints.maxOrNull() ?: 500f).coerceAtLeast(100f)
-                val minVal = 0f
-
-                val points = dataPoints.mapIndexed { index, coins ->
-                  val x = index * marginX
-                  val y = size.height - ((coins - minVal) / (maxVal - minVal)) * size.height
-                  Offset(x, y)
-                }
-
-                // Draw connecting path
-                for (i in 0 until points.size - 1) {
-                  drawLine(
-                    color = primaryColor,
-                    start = points[i],
-                    end = points[i + 1],
-                    strokeWidth = 4.dp.toPx()
-                  )
-                }
-
-                // Draw glowing dots
-                points.forEach { pt ->
-                  drawCircle(
-                    color = primaryColor,
-                    radius = 6.dp.toPx(),
-                    center = pt
-                  )
-                  drawCircle(
-                    color = Color.White,
-                    radius = 3.dp.toPx(),
-                    center = pt
-                  )
-                }
-              }
-            }
-          }
-        }
-      }
-
-      Spacer(modifier = Modifier.height(24.dp))
-
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1754,21 +1737,6 @@ fun SessionLogCard(session: GameSession) {
           style = Typography.labelLarge,
           color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Icon(
-            imageVector = Icons.Default.Star,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.size(16.dp)
-          )
-          Spacer(modifier = Modifier.width(4.dp))
-          Text(
-            text = "+${session.potCoinsClaimed} Coins",
-            style = Typography.labelLarge,
-            color = MaterialTheme.colorScheme.secondary,
-            fontWeight = FontWeight.Black
-          )
-        }
       }
 
       Spacer(modifier = Modifier.height(6.dp))
@@ -1779,6 +1747,26 @@ fun SessionLogCard(session: GameSession) {
         fontWeight = FontWeight.ExtraBold,
         color = MaterialTheme.colorScheme.primary
       )
+
+      Spacer(modifier = Modifier.height(4.dp))
+
+      Row(
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Icon(
+          imageVector = Icons.Default.Face,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+          modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+          text = "Winner: ${session.winnerName}",
+          style = Typography.bodyMedium,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+      }
 
       val numCount = remember(session.calledNumbersCsv) {
         if (session.calledNumbersCsv.isEmpty()) 0 else session.calledNumbersCsv.split(",").size
@@ -1802,7 +1790,6 @@ fun SettingsScreen(model: TambolaViewModel) {
   val soundEffectsEnabled by model.soundEffectsEnabled.collectAsStateWithLifecycle()
   val ttsSpeed by model.speechSpeed.collectAsStateWithLifecycle()
   val autoPlaySpeed by model.autoPlaySpeed.collectAsStateWithLifecycle()
-  val coinsTotal by model.userCoins.collectAsStateWithLifecycle()
   val rankLabel by model.userRank.collectAsStateWithLifecycle()
   val themeSetting by model.themeSetting.collectAsStateWithLifecycle()
 
@@ -1868,28 +1855,6 @@ fun SettingsScreen(model: TambolaViewModel) {
               style = Typography.bodyMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-              modifier = Modifier
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f))
-                .padding(horizontal = 10.dp, vertical = 2.dp),
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Icon(
-                imageVector = Icons.Default.Star,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.tertiary,
-                modifier = Modifier.size(14.dp)
-              )
-              Spacer(modifier = Modifier.width(4.dp))
-              Text(
-                text = "$coinsTotal Coins",
-                style = Typography.labelLarge,
-                color = MaterialTheme.colorScheme.tertiary,
-                fontWeight = FontWeight.Bold
-              )
-            }
           }
         }
       }
@@ -2132,7 +2097,7 @@ fun SettingsScreen(model: TambolaViewModel) {
           )
           HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
           SettingsListItem(
-            title = "Reset coins balance & stats",
+            title = "Reset game history & stats",
             icon = Icons.Default.Refresh,
             onClick = { showResetModal = true },
             color = MaterialTheme.colorScheme.error
@@ -2148,7 +2113,7 @@ fun SettingsScreen(model: TambolaViewModel) {
     AlertDialog(
       onDismissRequest = { showResetModal = false },
       title = { Text(text = "Reset Game Data?") },
-      text = { Text(text = "This will clear your coins back to 1240 and remove your customized past game sessions history completely. Do you want to continue?") },
+      text = { Text(text = "This will remove your customized past game sessions history completely. Do you want to continue?") },
       confirmButton = {
         Button(
           onClick = {
@@ -2255,7 +2220,6 @@ fun SettingsListItem(
 @Composable
 fun AddPrizeDialog(model: TambolaViewModel) {
   var name by remember { mutableStateOf("") }
-  var coinsStr by remember { mutableStateOf("") }
 
   Dialog(onDismissRequest = { model.showAddPrizeDialog.value = false }) {
     Card(
@@ -2291,23 +2255,12 @@ fun AddPrizeDialog(model: TambolaViewModel) {
           shape = RoundedCornerShape(10.dp)
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        OutlinedTextField(
-          value = coinsStr,
-          onValueChange = { coinsStr = it },
-          label = { Text("Coins Awarded Amount") },
-          modifier = Modifier.fillMaxWidth(),
-          shape = RoundedCornerShape(10.dp)
-        )
-
         Spacer(modifier = Modifier.height(24.dp))
 
         Button(
           onClick = {
-            val amount = coinsStr.toIntOrNull() ?: 100
             if (name.isNotEmpty()) {
-              model.addNewPrize(name, amount)
+              model.addNewPrize(name, 0)
               model.showAddPrizeDialog.value = false
             }
           },
@@ -2316,7 +2269,7 @@ fun AddPrizeDialog(model: TambolaViewModel) {
             .height(50.dp),
           shape = RoundedCornerShape(12.dp)
         ) {
-          Text(text = "Save Prize Ticket Pattern")
+          Text(text = "Save Prize Pattern")
         }
       }
     }
@@ -2335,3 +2288,272 @@ fun Modifier.fillModifierWithDashedBorder() = this.border(
 fun Modifier.minHeightContainer() = this.defaultMinSize(minHeight = 48.dp)
 
 fun claimListIsEmpty(numbers: List<Int>) = numbers.isEmpty()
+
+@Composable
+fun TicketScannerSimulationDialog(model: com.example.ui.TambolaViewModel) {
+  var selectedTicketIndex by remember { mutableStateOf(0) }
+  val tickets = remember { model.getSimulatedTicketsForScan() }
+  var isScanning by remember { mutableStateOf(false) }
+  var scanLog by remember { mutableStateOf("") }
+  var customNumbersCsv by remember { mutableStateOf("") }
+
+  LaunchedEffect(isScanning) {
+    if (isScanning) {
+      scanLog = "Initializing Camera Scanner..."
+      kotlinx.coroutines.delay(400)
+      scanLog = "Autofocusing Core Ticket Grid..."
+      kotlinx.coroutines.delay(400)
+      scanLog = "Detecting Painted Borders..."
+      kotlinx.coroutines.delay(400)
+      scanLog = "Digitizing Numbers with OCR Neural Net..."
+      kotlinx.coroutines.delay(400)
+
+      val chosenNumbers = if (selectedTicketIndex == tickets.size) {
+        customNumbersCsv.split(",").mapNotNull { it.trim().toIntOrNull() }
+      } else {
+        tickets.getOrNull(selectedTicketIndex)?.numbers ?: emptyList()
+      }
+
+      model.enteredClaimNumbers.value = chosenNumbers
+      model.playBeep(920, 180)
+      isScanning = false
+      model.showScanningCameraDialog.value = false
+    }
+  }
+
+  Dialog(onDismissRequest = { if (!isScanning) model.showScanningCameraDialog.value = false }) {
+    Card(
+      shape = RoundedCornerShape(18.dp),
+      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+      elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(16.dp)
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(20.dp)
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(
+            text = "Camera OCR Scanner",
+            style = Typography.titleLarge,
+            fontWeight = FontWeight.Black,
+            color = MaterialTheme.colorScheme.primary
+          )
+          if (!isScanning) {
+            IconButton(onClick = { model.showScanningCameraDialog.value = false }) {
+              Icon(imageVector = Icons.Default.Close, contentDescription = "Close Scanner")
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Simulated Viewfinder Box
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(140.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.Black)
+            .border(
+              width = 2.dp,
+              color = if (isScanning) Color(0xFF00FFCC) else Color.DarkGray,
+              shape = RoundedCornerShape(12.dp)
+            ),
+          contentAlignment = Alignment.Center
+        ) {
+          // Camera scanner focus box outline
+          Box(
+            modifier = Modifier
+              .size(width = 200.dp, height = 80.dp)
+              .border(
+                1.5.dp,
+                if (isScanning) Color(0xFF00FFCC).copy(alpha = 0.8f) else Color.White.copy(alpha = 0.4f),
+                RoundedCornerShape(6.dp)
+              )
+          )
+
+          if (isScanning) {
+            // Pulse Scanning Bar
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(Color(0xFF00FFCC))
+            )
+
+            Text(
+              text = scanLog,
+              style = Typography.labelMedium,
+              color = Color(0xFF00FFCC),
+              fontWeight = FontWeight.Bold,
+              modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 8.dp)
+            )
+          } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              Icon(
+                imageVector = Icons.Default.CheckCircle,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.4f),
+                modifier = Modifier.size(28.dp)
+              )
+              Spacer(modifier = Modifier.height(4.dp))
+              Text(
+                text = "Align claim card here to scan",
+                style = Typography.bodySmall,
+                color = Color.White.copy(alpha = 0.5f)
+              )
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text(
+          text = "Select Participant Ticket:",
+          style = Typography.labelLarge,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onSurface
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // Lazy scrolling column for ticket alternatives
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 140.dp)
+            .verticalScroll(rememberScrollState()),
+          verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          tickets.forEachIndexed { index, ticket ->
+            val isSelected = selectedTicketIndex == index
+            Card(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = !isScanning) { selectedTicketIndex = index },
+              border = BorderStroke(
+                width = 1.5.dp,
+                color = if (isSelected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+              ),
+              colors = CardDefaults.cardColors(
+                containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                else MaterialTheme.colorScheme.surface
+              )
+            ) {
+              Column(modifier = Modifier.padding(10.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Text(
+                    text = ticket.playerName,
+                    style = Typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                  )
+                  Text(
+                    text = ticket.numbers.joinToString(", "),
+                    style = Typography.labelLarge,
+                    fontWeight = FontWeight.Black,
+                    color = MaterialTheme.colorScheme.secondary
+                  )
+                }
+                Text(
+                  text = ticket.status,
+                  style = Typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                  fontSize = 11.sp
+                )
+              }
+            }
+          }
+
+          // Custom override raw entry
+          val isSelectedCustom = selectedTicketIndex == tickets.size
+          Card(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clickable(enabled = !isScanning) { selectedTicketIndex = tickets.size },
+            border = BorderStroke(
+              width = 1.5.dp,
+              color = if (isSelectedCustom) MaterialTheme.colorScheme.primary
+              else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            ),
+            colors = CardDefaults.cardColors(
+              containerColor = if (isSelectedCustom) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+              else MaterialTheme.colorScheme.surface
+            )
+          ) {
+            Column(modifier = Modifier.padding(10.dp)) {
+              Text(
+                text = "OCR Simulated Custom Values",
+                style = Typography.labelMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (isSelectedCustom) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+              )
+              Spacer(modifier = Modifier.height(4.dp))
+              OutlinedTextField(
+                value = customNumbersCsv,
+                onValueChange = { customNumbersCsv = it },
+                placeholder = { Text("E.g. 5, 12, 38, 49, 75", fontSize = 11.sp) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                enabled = isSelectedCustom && !isScanning,
+                shape = RoundedCornerShape(8.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                  focusedBorderColor = MaterialTheme.colorScheme.primary,
+                  unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                )
+              )
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Button(
+          onClick = {
+            isScanning = true
+            model.playBeep(450, 100)
+          },
+          enabled = !isScanning && (selectedTicketIndex != tickets.size || customNumbersCsv.isNotEmpty()),
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp),
+          shape = RoundedCornerShape(12.dp)
+        ) {
+          if (isScanning) {
+            CircularProgressIndicator(
+              modifier = Modifier.size(20.dp),
+              color = MaterialTheme.colorScheme.onPrimary,
+              strokeWidth = 2.dp
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("OCR Extraction Active...")
+          } else {
+            Icon(
+              imageVector = Icons.Default.Check,
+              contentDescription = "Confirm scan",
+              modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Start Camera Simulation Scan", fontWeight = FontWeight.Black)
+          }
+        }
+      }
+    }
+  }
+}
+
